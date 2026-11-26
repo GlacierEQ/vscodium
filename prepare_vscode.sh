@@ -13,8 +13,6 @@ cp -f LICENSE vscode/LICENSE.txt
 
 cd vscode || { echo "'vscode' dir not found"; exit 1; }
 
-# rm -rf extensions/copilot
-
 { set +x; } 2>/dev/null
 
 # {{{ product.json
@@ -60,11 +58,11 @@ if [[ "${DISABLE_UPDATE}" != "yes" ]]; then
   else
     setpath "product" "downloadUrl" "https://github.com/VSCodium/vscodium/releases"
   fi
-
-  # if [[ "${OS_NAME}" == "windows" ]]; then
-  #   setpath_json "product" "win32VersionedUpdate" "true"
-  # fi
 fi
+
+# if [[ "${OS_NAME}" == "windows" ]]; then
+#   setpath_json "product" "win32VersionedUpdate" "true"
+# fi
 
 if [[ "${VSCODE_QUALITY}" == "insider" ]]; then
   setpath "product" "nameShort" "VSCodium - Insiders"
@@ -146,7 +144,7 @@ echo "ORG_NAME=\"${ORG_NAME}\""
 echo "TUNNEL_APP_NAME=\"${TUNNEL_APP_NAME}\""
 
 if [[ "${DISABLE_UPDATE}" == "yes" ]]; then
-  mv ../patches/00-update-disable.patch.yet ../patches/00-update-disable.patch
+  apply_patch ../patches/00-update-disable.patch.yet
 fi
 
 for file in ../patches/*.json; do
@@ -193,7 +191,7 @@ export PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 if [[ "${OS_NAME}" == "linux" ]]; then
   export VSCODE_SKIP_NODE_VERSION_CHECK=1
 
-   if [[ "${npm_config_arch}" == "arm" ]]; then
+  if [[ "${npm_config_arch}" == "arm" ]]; then
     export npm_config_arm_version=7
   fi
 elif [[ "${OS_NAME}" == "windows" ]]; then
@@ -207,9 +205,6 @@ else
 fi
 
 node build/npm/preinstall.ts
-
-mv .npmrc .npmrc.bak
-cp ../npmrc .npmrc
 
 for i in {1..5}; do # try 5 times
   if [[ "${CI_BUILD}" != "no" && "${OS_NAME}" == "osx" ]]; then
@@ -226,8 +221,6 @@ for i in {1..5}; do # try 5 times
 
   sleep $(( 15 * (i + 1)))
 done
-
-mv .npmrc.bak .npmrc
 # }}}
 
 # package.json
@@ -236,6 +229,7 @@ cp package.json{,.bak}
 setpath "package" "version" "${RELEASE_VERSION%-insider}"
 
 replace 's|Microsoft Corporation|VSCodium|' package.json
+replace "s|--max-old-space-size=8192|--max-old-space-size=${MAX_OLD_SPACE_SIZE}|" package.json
 
 cp resources/server/manifest.json{,.bak}
 

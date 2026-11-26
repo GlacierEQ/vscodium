@@ -18,7 +18,9 @@ cd vscode || { echo "'vscode' dir not found"; exit 1; }
 
 GLIBC_VERSION="2.28"
 GLIBCXX_VERSION="3.4.26"
-NODE_VERSION="22.21.1"
+NODE_VERSION=$( grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' remote/.npmrc )
+
+echo "NODE_VERSION=${NODE_VERSION}"
 
 export VSCODE_NODEJS_URLROOT='/download/release'
 export VSCODE_NODEJS_URLSUFFIX=''
@@ -35,28 +37,25 @@ elif [[ "${VSCODE_ARCH}" == "arm64" ]]; then
   export VSCODE_SKIP_SYSROOT=1
   export USE_GNUPP2A=1
 elif [[ "${VSCODE_ARCH}" == "armhf" ]]; then
-  EXPECTED_GLIBC_VERSION="2.30"
-
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-armhf"
+  NODE_VERSION="24.20.0"
 
-  export VSCODE_SKIP_SYSROOT=1
-  export USE_GNUPP2A=1
+  export VSCODE_NODEJS_REPOSITORY='4meters/node-for-armv7'
+  export VSCODE_NODEJS_TAG="v${NODE_VERSION}-armv7l"
+  export VSCODE_NODEJS_NAME="node-v${NODE_VERSION}-linux-armv7l.tar.gz"
 elif [[ "${VSCODE_ARCH}" == "ppc64le" ]]; then
-  GLIBC_VERSION="2.28"
-
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-ppc64le"
-  VSCODE_SYSROOT_PREFIX="-glibc-${GLIBC_VERSION}"
-
   export VSCODE_SYSROOT_REPOSITORY='VSCodium/vscode-linux-build-agent'
-  export VSCODE_SYSROOT_VERSION='20240129-253798'
+  export VSCODE_SYSROOT_VERSION='20260706'
 elif [[ "${VSCODE_ARCH}" == "riscv64" ]]; then
-  NODE_VERSION="22.21.1"
-  VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:focal-devtoolset-riscv64"
+  VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:jammy-devtoolset-riscv64"
+  NODE_VERSION="24.18.0"
 
   export VSCODE_SKIP_SETUPENV=1
-  export VSCODE_NODEJS_SITE='https://unofficial-builds.nodejs.org'
+  export VSCODE_NODEJS_REPOSITORY='riscv-forks/node-riscv'
+  export VSCODE_NODEJS_TAG="v${NODE_VERSION}-riscv64.1"
+  export VSCODE_NODEJS_NAME="node-v${NODE_VERSION}-linux-${VSCODE_ARCH}-local1.tar.gz"
 elif [[ "${VSCODE_ARCH}" == "loong64" ]]; then
-  NODE_VERSION="22.21.1"
   VSCODE_REMOTE_DEPENDENCIES_CONTAINER_NAME="vscodium/vscodium-linux-build-agent:beige-devtoolset-loong64"
 
   export VSCODE_SKIP_SETUPENV=1
@@ -157,8 +156,11 @@ fi
 
 node build/npm/preinstall.ts
 
-mv .npmrc .npmrc.bak
-cp ../npmrc .npmrc
+echo "+ /usr/lib/node_modules/npm/node_modules/node-gyp/addon.gypi"
+cat /usr/lib/node_modules/npm/node_modules/node-gyp/addon.gypi || true
+
+echo "+ ${HOME}/.gyp/include.gypi"
+cat "${HOME}/.gyp/include.gypi" || true
 
 for i in {1..5}; do # try 5 times
   npm ci && break
@@ -189,16 +191,13 @@ done
 #   VERIFY_CXX11=1
 # fi
 
-mv .npmrc.bak .npmrc
-
 node build/azure-pipelines/distro/mixin-npm.ts
 
 export VSCODE_NODE_GLIBC="-glibc-${GLIBC_VERSION}"
 
 if [[ "${SHOULD_BUILD_REH}" != "no" ]]; then
   echo "Building REH"
-  npm run gulp minify-vscode-reh
-  npm run gulp "vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min-ci"
+  npm run gulp "vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
 
   EXPECTED_GLIBC_VERSION="${EXPECTED_GLIBC_VERSION}" EXPECTED_GLIBCXX_VERSION="${GLIBCXX_VERSION}" SEARCH_PATH="../vscode-reh-${VSCODE_PLATFORM}-${VSCODE_ARCH}" ./build/azure-pipelines/linux/verify-glibc-requirements.sh
 
@@ -220,8 +219,7 @@ fi
 
 if [[ "${SHOULD_BUILD_REH_WEB}" != "no" ]]; then
   echo "Building REH-web"
-  npm run gulp minify-vscode-reh-web
-  npm run gulp "vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min-ci"
+  npm run gulp "vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}-min"
 
   EXPECTED_GLIBC_VERSION="${EXPECTED_GLIBC_VERSION}" EXPECTED_GLIBCXX_VERSION="${GLIBCXX_VERSION}" SEARCH_PATH="../vscode-reh-web-${VSCODE_PLATFORM}-${VSCODE_ARCH}" ./build/azure-pipelines/linux/verify-glibc-requirements.sh
 
